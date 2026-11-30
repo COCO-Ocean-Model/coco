@@ -259,8 +259,10 @@ contains
           end if
           if (iohsng >= 0) then
              isingl(iohitm) = iohsng
-             if ( isingl(iohitm) == 0 ) cdfmt(iohitm) = 'UR8'
-             if ( isingl(iohitm) == 1 ) cdfmt(iohitm) = 'UR4'
+             if ( cdfmt(iohitm)(1:2) == 'UR') then
+                if ( isingl(iohitm) == 0 ) cdfmt(iohitm) = 'UR8'
+                if ( isingl(iohitm) == 1 ) cdfmt(iohitm) = 'UR4'
+             end if
           end if
           if ( dfmt(1:13) /= 'not-specified' ) then
              cdfmt(iohitm) = dfmt
