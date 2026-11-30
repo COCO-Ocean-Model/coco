@@ -562,14 +562,18 @@ contains
              write(chead(47), '(e16.7)') 0.d0
              
              if (ioavrg(iitem) == 1) then
-                call css2yh( idate, ttold(iitem) )
+                tout = ttold(iitem)
+                call css2yh( idate, tout )
                 write(chead(48), '(i4.4,2i2.2,1x,3i2.2,1x)') idate(1:6)
+                tout = tt
+                call css2yh( idate, tout )
+                write(chead(49), '(i4.4,2i2.2,1x,3i2.2,1x)') idate(1:6)
+                tout = (tt + ttold(iitem)) * 0.5d0
+                call css2yh( idate, tout )
              else
-                call css2yh( idate, tt )
                 write(chead(48), '(i4.4,2i2.2,1x,3i2.2,1x)') idate(1:6)
+                write(chead(49), '(i4.4,2i2.2,1x,3i2.2,1x)') idate(1:6)
              end if
-             call css2yh( idate, tt )
-             write(chead(49), '(i4.4,2i2.2,1x,3i2.2,1x)') idate(1:6)
              
              chead(61) = 'COCO'
              chead(63) = 'COCO'
