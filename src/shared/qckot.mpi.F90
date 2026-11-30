@@ -123,6 +123,7 @@ contains
     integer :: i, j, k, ij, n
     integer :: istat
     integer, save   :: isingl(nfomax)=1
+    logical :: lopen
 
     nsig(0) = nz
     nsig(1:nncmax) = 0
@@ -257,14 +258,14 @@ contains
              cdfmt(iohitm) = dfmt
           end if
 
-#ifndef OPT_IO_NCF
-          call mpi_filopn(nfunit(iohitm), cohfil, 'WRITE')
-#else
-          if (cdfmt(iohitm)(1:2) /= 'NC') then
+          lopen = .true.
+#ifdef OPT_IO_NCF
+          lopen = lopen .and. (cdfmt(iohitm)(1:2) /= 'NC')
+#endif
+          if (lopen) then
              call mpi_filopn(nfunit(iohitm), cohfil, 'WRITE')
           end if
-#endif
-          
+
           if (iosvin >= 0) then
              isvint(iohitm) = iosvin
           end if
@@ -428,6 +429,7 @@ contains
     logical, intent(in) :: oflout(nfomax)
     integer :: iitem
     integer ::  ixdim,  jydim,  kzdim
+    integer ::  nsiz
     character :: chead(64)*16
     data chead  / 64*'                ' /
     real(8) :: tout, tdur
@@ -504,7 +506,8 @@ contains
              end if
              write(chead(36), '(i16)') kzstr(iitem)
              write(chead(37), '(i16)') kzend(iitem)
-             write(chead(64), '(i16)') ixdim*jydim*kzdim
+             nsiz = ixdim*jydim*kzdim
+             write(chead(64), '(i16)') nsiz
              
              write(chead(39), '(e16.7)') dundef
              chead(40) = chead(39)
