@@ -13,6 +13,7 @@ module qckot
 !     '07.09.25  H.Hasumi: multi-category sea ice
 !     '08.??.??  Y.Komuro: SNGOUG/DBLOUG are allocated in all the nodes                           
 !     '12.10.09  M.kurogi: for COCO5.0
+!     '15.04.07  M.Kurogi: MPI-IO
 !     '21.03.05  Y.Komuro: Sigma coordinate output
 !     '21.06.05  H.Tatebe: MR8/MR4 support
 !
@@ -22,6 +23,9 @@ module qckot
   use zocout
 
   implicit none
+#ifdef OPT_IO_COCOMPI
+#include "mpif.h"
+#endif
 #include "coco.h"
   private
   public chkset, chkstk, chkout, chekin, putsig
@@ -60,11 +64,12 @@ module qckot
   real(8), allocatable, save ::  dmskvl(:,:) 
   real(8), allocatable, save ::  dmskxl(:,:), dmskyl(:,:)
   real(8), allocatable, save ::   dmskl(:,:)
-
+#ifndef OPT_IO_COCOMPI
   real(8), allocatable, save ::  dmskt (:,:,:)
   real(8), allocatable, save ::  dmskv (:,:,:)
   real(8), allocatable, save ::    buf3(:,:,:)
   real(8), allocatable, save ::    buf2(:,:)
+#endif
 
   real*8, allocatable, save :: &
    &      c0(:), c1(:), c2(:), c3(:), c4(:), c5(:), c6(:), &
@@ -84,19 +89,26 @@ module qckot
 
 contains
   subroutine chkset
+#ifdef OPT_IO_COCOMPI
+    use zocdim, only : nxg, nyg, nx, ny, nz, myrank, iroot, &
+         & istr, jstr, kend, nxdim, nydim
+#else
     use zocdim, only : nxg, nyg, nx, ny, nz, myrank, iroot, &
                        nxgdim, nygdim, nzdim, &
                        nxdim,  nydim,         &
                        igstr, jgstr, kstr,    &
                        istr,  jstr,  kend
+#endif
     use zocfil, only : nfomax
     use zocmsk, only : amskt, amskv, amftx, amfty, &
 #ifdef OPT_BBL
          & amsktb, amskt1, &
 #endif
          & nbot
+#ifndef OPT_IO_COCOMPI
     use zocout, only : dbleou, dbloug, sngoug, wrkout
     use bgs3d
+#endif
     use bshft
     use ufile
     use ucaln
@@ -138,7 +150,9 @@ contains
     nsig(1:nncmax) = 0
     call csgset
     nsnzmx = maxval(nsig)
+#ifndef OPT_IO_COCOMPI
     call gs3dst_sig( nsnzmx )
+#endif
     nworks = max(cnwrks*maxval(nsig(1:nncmax))*nxydim, 1)
     allocate(owrksg(nworks))
 
@@ -267,13 +281,21 @@ contains
           if ( dfmt(1:13) /= 'not-specified' ) then
              cdfmt(iohitm) = dfmt
           end if
-
+#ifdef OPT_IO_COCOMPI
+          lopen = .true.
+#else
           lopen = (myrank == iroot)
+#endif
+
 #ifdef OPT_IO_NCF
           lopen = lopen .and. (cdfmt(iohitm)(1:2) /= 'NC')
 #endif
           if (lopen) then
+#ifdef OPT_IO_COCOMPI
+             call mpi_filopn(nfunit(iohitm), cohfil, 'WRITE')
+#else
              call filopn(nfunit(iohitm), cohfil, 'WRITE')
+#endif
           end if
 
           if (iosvin >= 0) then
@@ -314,6 +336,7 @@ contains
 
     allocate(dbleou(nx*ny*nsnzmx))
     allocate(snglou(nx*ny*nsnzmx))
+#ifndef OPT_IO_COCOMPI
     allocate(dbloug(1, 1, 1))
     allocate(sngoug(1, 1, 1))
     if (myrank == iroot) then
@@ -321,6 +344,7 @@ contains
        allocate(dbloug(nxg, nyg, nsnzmx))
        allocate(sngoug(nxg, nyg, nsnzmx))
     end if
+#endif
 
 !---- following is from brdge.oms.F of MIROC
 !---- setting local mask
@@ -373,7 +397,8 @@ contains
           end if
        end do
     end do
-    
+
+#ifndef OPT_IO_COCOMPI
 !---- setting global mask
     allocate(dmskt(1, 1, 1))
     allocate(dmskv(1, 1, 1))
@@ -407,7 +432,7 @@ contains
        end do
     end if
     deallocate ( buf3 )
-
+#endif
     do i = 1, nwork
        wrkout(i) = 0.d0
     end do
@@ -465,15 +490,23 @@ contains
 
   subroutine chkout(        &
        &             oflout)
+#ifdef OPT_IO_COCOMPI
+    use zocdim, only : nx, ny, nxy, nxg, nyg, nxdim, nxydim, &
+         &  istr, jstr, myrank, ijnode, iroot, irank, jrank, ierr, &
+         &  nic, nz, kstr
+    use zocout, only : dbleou, wrkout
+    use mpiio
+#else
     use zocdim, only : nx, ny, nxy, nxg, nyg, nxdim, nxydim, nxgdim, &
          &  istr, jstr, myrank, ijnode, iroot, &
          &  nic, nz, kstr
-    use zocfil, only : nfomax
-    use zocgrd, only : tt, nt
     use zocout, only : dbleou, dbloug, sngoug, wrkout
     use bgs3d
-    use ucaln
     use ufile
+#endif
+    use zocfil, only : nfomax
+    use zocgrd, only : tt, nt
+    use ucaln
     use ucloc
     implicit none
 
@@ -487,7 +520,15 @@ contains
     integer ::  idate(6) 
     integer :: ijk, ijkm
     integer :: i, j, k, ij
-    
+
+#ifdef OPT_IO_COCOMPI
+    integer (kind=mpi_offset_kind), save :: disp(nfomax)=0
+    integer :: ifile
+    integer :: istart(3), igsize(3), isize(3)
+    integer :: nsize
+    integer(8) :: int1, int2, int3, int4, nsize2
+#endif
+
     character(len=8)  :: hdate
     character(len=10) :: htime
     character(len=5)  :: hzone
@@ -616,6 +657,112 @@ contains
                    end do
                 end do
              end if
+#ifdef OPT_IO_COCOMPI
+             istart=(/irank*nx, jrank*ny, 0/)
+             igsize=(/nxg, nyg, kzdim/)
+             isize =(/nx , ny , kzdim/)
+
+             if ( cdfmt(iitem)(1:2) /= 'NC' ) then
+             if (osingl(iitem)) then
+                int1=nxg
+                int2=nyg
+                int3=kzdim
+                int4=4
+                nsize2=int1*int2*int3*int4
+                nsize=nxg*nyg*kzdim*4
+#if defined(OPT_IO_SEQUENTIAL) || defined(OPT_IO_SEQUENTIAL_H8)
+                chead(38) = 'UR4'
+                call mpi_write_header(chead, nfunit(iitem), disp(iitem))
+#ifdef OPT_IO_SEQUENTIAL
+                call info_seq(nfunit(iitem), disp(iitem), nsize)
+#elif defined(OPT_IO_SEQUENTIAL_H8)
+                call info_seq8(nfunit(iitem), disp(iitem), nsize2)
+#endif
+#endif
+                ! swap endian
+                do k = kzstr(iitem), kzend(iitem)
+                   do j = 1, ny
+                      do i = 1, nx
+                         ijk = (k - kzstr(iitem)) * nxy + (j - 1) * nx + i
+                         snglou(ijk) = dbleou(ijk)
+                         call reverse_real4(snglou(ijk)) 
+                      end do
+                   end do
+                end do
+                
+                call mpi_type_create_subarray( &
+                     & 3, igsize, isize, istart, &
+                     & mpi_order_fortran,        &
+                     &  mpi_real4, ifile, ierr)
+
+                call mpi_type_commit(ifile, ierr)
+
+                call mpi_file_set_view(         &
+                     & nfunit(iitem),disp(iitem), &
+                     & mpi_real4,ifile,"native",  &
+                     & mpi_info_null,ierr)
+
+                call mpi_file_write_all(                 &
+                     & nfunit(iitem), snglou, nx*ny*kzdim, &
+                     & mpi_real4, mpi_status_ignore, ierr)
+                
+                disp(iitem) = disp(iitem) + nsize2
+#ifdef OPT_IO_SEQUENTIAL
+                call info_seq(nfunit(iitem), disp(iitem), nsize)
+#elif defined(OPT_IO_SEQUENTIAL_H8)
+                call info_seq8(nfunit(iitem), disp(iitem), nsize2)
+#endif
+
+             else
+
+                int1=nxg
+                int2=nyg
+                int3=kzdim
+                int4=8
+                nsize2=int1*int2*int3*int4
+                nsize=nxg*nyg*kzdim*8
+#if defined(OPT_IO_SEQUENTIAL) || defined(OPT_IO_SEQUENTIAL_H8)
+                chead(38) = 'UR8'
+                call mpi_write_header(chead, nfunit(iitem), disp(iitem))                    
+#ifdef OPT_IO_SEQUENTIAL
+                call info_seq(nfunit(iitem), disp(iitem), nsize)
+#elif defined(OPT_IO_SEQUENTIAL_H8)
+                call info_seq8(nfunit(iitem), disp(iitem), nsize2)
+#endif
+#endif
+                ! swap endian
+                do k = kzstr(iitem), kzend(iitem)
+                   do j = 1, ny
+                      do i = 1, nx
+                         ijk = (k - kzstr(iitem)) * nxy  + (j - 1) * nx + i
+                         call reverse_real8(dbleou(ijk)) 
+                      end do
+                   end do
+                end do
+
+                call mpi_type_create_subarray( &
+                     & 3, igsize, isize, istart, &
+                     & mpi_order_fortran,        &
+                     & mpi_real8, ifile, ierr)
+                
+                call mpi_type_commit(ifile, ierr)
+
+                call mpi_file_set_view(         &
+                     & nfunit(iitem),disp(iitem), &
+                     & mpi_real8,ifile,"native",  &
+                     & mpi_info_null,ierr)
+
+                call mpi_file_write_all(                 &
+                     & nfunit(iitem), dbleou, nx*ny*kzdim, &
+                     & mpi_real8, mpi_status_ignore, ierr)
+                disp(iitem) = disp(iitem) + nsize2
+#ifdef OPT_IO_SEQUENTIAL
+                call info_seq(nfunit(iitem), disp(iitem), nsize)
+#elif defined(OPT_IO_SEQUENTIAL_H8)
+                call info_seq8(nfunit(iitem), disp(iitem), nsize2)
+#endif
+             end if
+#else
              if ( cdfmt(iitem)(1:2) /= 'NC' ) then
              call gather_chk_sig(dbloug, dbleou, nsnzmx)
              if (myrank == iroot) then
@@ -710,6 +857,7 @@ contains
                                 nsiz, dundef )
                 end if
              end if
+#endif
              else ! NetCDF
 #ifdef OPT_IO_NCF
                 if ( nvcord(iitem) == 0 ) then
@@ -744,6 +892,7 @@ contains
 #else
                 call rewnml(ifpar, jfpar)
                 write(jfpar,*)'Err. OPT_IO_NCF should be specified'
+                call mpi_finalize(ierr)
                 stop
 #endif
              end if
@@ -1012,11 +1161,17 @@ contains
     use zocfil, only: &
       &     ncf
     use ufile
+#ifdef OPT_IO_COCOMPI
+    use mpiio
+#endif
     use bshfi
     implicit none
-
+#ifndef OPT_IO_COCOMPI
 #include "mpif.h"
-
+#else
+    integer :: mpi_fh_t
+    integer(kind=mpi_offset_kind) :: disp_t
+#endif
     integer :: i, j, ij, k, n, nh
     integer :: ijl, ijle, ijln, ijlne
     integer :: istat, nfsgco
@@ -1028,25 +1183,41 @@ contains
 
     if ( myrank == iroot ) then
        inquire(file=trim(cfsgco), exist=oexist)
-       if (oexist) then
+    end if
+    call mpi_bcast( oexist, 1, mpi_logical, &
+      &             iroot, mpi_comm_ogcm, ierr )
+    if (oexist) then
+#ifdef OPT_IO_COCOMPI
+       call mpi_filopn(mpi_fh_t, cfsgco, 'READ')
+       disp_t = 0
+       call mpi_read_root_int_sgl(nnc, mpi_fh_t, disp_t)
+#else
+       if ( myrank == iroot ) then
           call filopn( nfsgco, cfsgco, 'read' )
           rewind( nfsgco )
           read( nfsgco ) nnc
-       else
-          nnc = 0
-          write(jfpar, *) &
-           &  '*** Sigma-coordinate setting not found.', &
-           &  ' output sigma0 only. ***'
        end if
+#endif
+    else
+       nnc = 0
+       write(jfpar, *) &
+         &  '*** Sigma-coordinate setting not found.', &
+         &  ' output sigma0 only. ***'
     end if
     call mpi_bcast( nnc, 1, mpi_integer, &
       &             iroot, mpi_comm_ogcm, ierr )
     if (nnc > 0) then
+#ifdef OPT_IO_COCOMPI
+       call mpi_read_root_char(cname(1:nnc), 16, nnc, mpi_fh_t, disp_t)
+       call mpi_read_root(zref(1:nnc), nnc, mpi_fh_t, disp_t)
+       call mpi_read_root_int(nsig(1:nnc), nnc, mpi_fh_t, disp_t)
+#else
        if ( myrank == iroot ) then
           read( nfsgco ) cname(1:nnc)
           read( nfsgco ) zref(1:nnc)
           read( nfsgco ) nsig(1:nnc)
        end if
+#endif
        call mpi_bcast( cname, 16*nncmax, mpi_character, &
          &             iroot, mpi_comm_ogcm, ierr )
        call mpi_bcast( zref, nncmax+1, mpi_real8, &
@@ -1055,12 +1226,19 @@ contains
          &             iroot, mpi_comm_ogcm, ierr )
        nsigmx=maxval(nsig)
        allocate(lsig(nsigmx,nnc),lsigp(1:nsigmx+1,nnc),dsig(nsigmx,nnc))
+#ifdef OPT_IO_COCOMPI
+       call mpi_read_root(lsig, nsigmx*nnc, mpi_fh_t, disp_t)
+       call mpi_read_root(lsigp, (nsigmx+1)*nnc, mpi_fh_t, disp_t)
+       call mpi_read_root(dsig, nsigmx*nnc, mpi_fh_t, disp_t)
+       call mpi_filcls(mpi_fh_t)
+#else
        if ( myrank == iroot ) then
           read( nfsgco ) lsig
           read( nfsgco ) lsigp
           read( nfsgco ) dsig
           call filcls( nfsgco )
        end if
+#endif
        call mpi_bcast( lsig, nsigmx*nnc, mpi_real8, &
          &             iroot, mpi_comm_ogcm, ierr )
        call mpi_bcast( lsigp, (nsigmx+1)*nnc, mpi_real8, &

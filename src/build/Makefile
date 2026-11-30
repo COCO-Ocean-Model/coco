@@ -17,7 +17,7 @@ SRCS_SHARED = \
 	ncfio.F90 \
 	packgt3.F \
 	qckag.F90 \
-	qckot$(MPI).F90 \
+	qckot.F90 \
 	tflxt.F90 \
 	tslvt.F90 \
 	ucaln.F90 \
