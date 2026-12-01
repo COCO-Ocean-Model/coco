@@ -498,15 +498,15 @@ contains
     use mpiio
 #else
     use zocdim, only : nx, ny, nxy, nxg, nyg, nxdim, nxydim, nxgdim, &
-         &  istr, jstr, myrank, ijnode, iroot, &
+         &  istr, jstr, myrank, ijnode, iroot, ierr,&
          &  nic, nz, kstr
     use zocout, only : dbleou, dbloug, sngoug, wrkout
     use bgs3d
-    use ufile
 #endif
     use zocfil, only : nfomax
     use zocgrd, only : tt, nt
     use ucaln
+    use ufile
     use ucloc
     implicit none
 
