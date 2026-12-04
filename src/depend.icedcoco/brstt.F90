@@ -31,6 +31,7 @@ module brstt
   integer(kind=mpi_offset_kind), save :: disp, dispw=0
   integer :: icread
 #else
+  logical,                  save  ::  oeof_finit = .false.
   real(8),    allocatable,  save  ::    buf2(:,:),   buf3(:,:,:),   bufi(:,:,:)
   real(8),    allocatable,  save  ::     g2d(:,:),    g3d(:,:,:),    gid(:,:,:)
 #endif
@@ -301,6 +302,10 @@ contains
        end if
     end if
 #else
+    if ( oeof_finit ) then
+       oeof = .true.
+       return
+    end if
     if ( clas(1:3) == 'OCN' ) then
        if ( myrank == iroot ) then
           oeof = .true.
@@ -365,6 +370,7 @@ contains
           call shift1(additm, nxdim, nydim, 1, fact,  ioff,  joff)
        end if
     end if
+    oeof_finit = oeof
 #endif
   end subroutine rstadd
 
