@@ -771,7 +771,7 @@ contains
                    write(nfunit(iitem)) chead
                    call gfwrt8( dbloug(ixstr(iitem):ixend(iitem),  &
                                        jystr(iitem):jyend(iitem),  &
-                                       kzstr(iitem):kzend(iitem)), & 
+                                       1:kzdim),                   & 
                                 nfunit(iitem),                     &
                                 nsiz )              
                 end if
@@ -780,7 +780,7 @@ contains
                    write(nfunit(iitem)) chead
                    call gfwrt4( dbloug(ixstr(iitem):ixend(iitem),  &
                                        jystr(iitem):jyend(iitem),  &
-                                       kzstr(iitem):kzend(iitem)), & 
+                                       1:kzdim),                   & 
                                 nfunit(iitem),                     &
                                 nsiz )
                 end if
@@ -800,7 +800,7 @@ contains
                          do j = jystr(iitem), jyend(iitem)
                             do i = ixstr(iitem), ixend(iitem)
                                if ( dmskt(i,j,k) == 0.d0 ) then
-                                  dbloug(i,j,k) = dundef
+                                  dbloug(i,j,k-kzstr(iitem)+1) = dundef
                                end if
                             end do
                          end do
@@ -813,7 +813,7 @@ contains
                          do j = jystr(iitem), jyend(iitem)
                             do i = ixstr(iitem), ixend(iitem)
                                if ( dmskv(i,j,k) == 0.d0 ) then
-                                  dbloug(i,j,k) = dundef
+                                  dbloug(i,j,k-kzstr(iitem)+1) = dundef
                                end if
                             end do
                          end do
@@ -824,7 +824,7 @@ contains
                          do j = jystr(iitem), jyend(iitem)
                             do i = ixstr(iitem), ixend(iitem)
                                if ( dmskt(i,j,1) == 0.d0 ) then
-                                  dbloug(i,j,k) = dundef
+                                  dbloug(i,j,k-kzstr(iitem)+1) = dundef
                                end if
                             end do
                          end do
@@ -843,7 +843,7 @@ contains
                    write(nfunit(iitem)) chead
                    call gfwrm8( dbloug(ixstr(iitem):ixend(iitem),  &
                                        jystr(iitem):jyend(iitem),  &
-                                       kzstr(iitem):kzend(iitem)), & 
+                                       1:kzdim),                   & 
                                 nfunit(iitem),                     &
                                 nsiz, dundef )
                 end if
@@ -852,7 +852,7 @@ contains
                    write(nfunit(iitem)) chead
                    call gfwrm4( dbloug(ixstr(iitem):ixend(iitem),  &
                                        jystr(iitem):jyend(iitem),  &
-                                       kzstr(iitem):kzend(iitem)), & 
+                                       1:kzdim),                   & 
                                 nfunit(iitem),                     &
                                 nsiz, dundef )
                 end if
