@@ -766,25 +766,10 @@ contains
              if ( cdfmt(iitem)(1:2) /= 'NC' ) then
              call gather_chk_sig(dbloug, dbleou, nsnzmx)
              if (myrank == iroot) then
-                if ( cdfmt(iitem)(1:3) == 'UR8' ) then
-                   chead(38) = 'UR8'
-                   write(nfunit(iitem)) chead
-                   call gfwrt8( dbloug(ixstr(iitem):ixend(iitem),  &
-                                       jystr(iitem):jyend(iitem),  &
-                                       1:kzdim),                   & 
-                                nfunit(iitem),                     &
-                                nsiz )              
-                end if
-                if ( cdfmt(iitem)(1:3) == 'UR4' ) then
-                   chead(38) = 'UR4'
-                   write(nfunit(iitem)) chead
-                   call gfwrt4( dbloug(ixstr(iitem):ixend(iitem),  &
-                                       jystr(iitem):jyend(iitem),  &
-                                       1:kzdim),                   & 
-                                nfunit(iitem),                     &
-                                nsiz )
-                end if
-!----- buffering fty at the southern most part
+                chead(38)=cdfmt(iitem)(1:3)
+
+                if ( ( cdfmt(iitem)(1:3) == 'MR4' ) .or. ( cdfmt(iitem)(1:3) == 'MR8' )) then
+                   !----- buffering fty at the southern most part
                 if ( chead(32)(1:9) == 'OCLATTPVS' ) then
                    do k = 1, nz
                       do i = 1, nxg
@@ -838,24 +823,11 @@ contains
                       end do
                    end do
                 end if
-                if ( cdfmt(iitem)(1:3) == 'MR8' ) then
-                   chead(38) = 'MR8'
-                   write(nfunit(iitem)) chead
-                   call gfwrm8( dbloug(ixstr(iitem):ixend(iitem),  &
-                                       jystr(iitem):jyend(iitem),  &
-                                       1:kzdim),                   & 
-                                nfunit(iitem),                     &
-                                nsiz, dundef )
                 end if
-                if ( cdfmt(iitem)(1:3) == 'MR4' ) then
-                   chead(38) = 'MR4'
-                   write(nfunit(iitem)) chead
-                   call gfwrm4( dbloug(ixstr(iitem):ixend(iitem),  &
-                                       jystr(iitem):jyend(iitem),  &
-                                       1:kzdim),                   & 
-                                nfunit(iitem),                     &
-                                nsiz, dundef )
-                end if
+
+                call gfwrt(chead, dbloug(ixstr(iitem):ixend(iitem),  &
+                     jystr(iitem):jyend(iitem), 1:kzdim),            & 
+                     nfunit(iitem), nsiz, dundef )
              end if
 #endif
              else ! NetCDF
@@ -928,6 +900,69 @@ contains
 
     return
   end subroutine chkout
+
+  subroutine gfwrt(chead, gdata, jfile, ijkdim, vmiss)
+    implicit none
+    character(len=16), intent(in) :: chead(64)
+    integer,           intent(in) :: jfile, ijkdim
+    real(8),           intent(in) :: gdata(ijkdim) 
+    real(8),           intent(in) :: vmiss
+    real(4),    allocatable :: sdata(:), gmsk4(:)
+    real(8),    allocatable :: gmsk8(:)
+    integer(4), allocatable :: imsk(:)
+    integer :: ij, nnn, nmsk, ip, ierr
+
+    write(jfile)chead
+    
+    select case ( chead(38)(1:3) )
+    case ('UR8')
+       write(jfile)gdata
+    case ('UR4')
+       allocate(sdata(1:ijkdim))
+       sdata(1:ijkdim)=gdata(1:ijkdim)
+       write(jfile)sdata
+       deallocate(sdata)
+    case('MR4', 'MR8')
+       allocate(gmsk8(ijkdim))
+
+       ! 1 bit per grid point (1: valid, 0: missing), packed into 32-bit integers.
+       ! bits are filled from the most significant bit (bit 31) to the least (bit 0):
+       !   point  1 -> imsk(1) bit 31, ..., point 32 -> imsk(1) bit 0,
+       !   point 33 -> imsk(2) bit 31, ...
+
+       nmsk=(ijkdim + 31) /32 ! length of packed array
+       allocate( imsk(nmsk))
+       imsk(1:nmsk)=0 ! initialization
+       nnn=0
+       do ij=1,ijkdim
+          if(gdata(ij) .ne. vmiss) then
+             nnn=nnn+1
+             gmsk8(nnn)=gdata(ij)
+             ip=(ij-1)/32 + 1            ! index of the 32-bit integer of this point
+             imsk(ip) = ibset(imsk(ip), 31-mod(ij-1,32)) ! set the bit of this point
+          end if
+       end do
+
+       write(jfile)nnn
+       write(jfile)(imsk(ij),ij=1,nmsk)
+       if(chead(38)(1:3) == 'MR8') then
+          write(jfile)(gmsk8(ij),ij=1,nnn)
+       else
+          allocate(gmsk4(ijkdim))
+          gmsk4(1:nnn)=gmsk8(1:nnn)
+          write(jfile)(gmsk4(ij),ij=1,nnn)
+          deallocate(gmsk4)
+       end if
+       deallocate(gmsk8)
+       deallocate(imsk)
+    case default
+       write(jfpar,*) 'Err. unknown output format: ', chead(38), ' item: ', chead(3)
+       call flush(jfpar)
+       call mpi_abort(mpi_comm_ogcm, 1, ierr)
+    end select
+    return
+  end subroutine gfwrt
+
 ! =====================================================================
 
   subroutine chekin(                                        &

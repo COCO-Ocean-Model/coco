@@ -15,7 +15,6 @@ SRCS_SHARED = \
 	dwdns.F90 \
 	mpiio.F90 \
 	ncfio.F90 \
-	packgt3.F \
 	qckag.F90 \
 	qckot.F90 \
 	tflxt.F90 \
