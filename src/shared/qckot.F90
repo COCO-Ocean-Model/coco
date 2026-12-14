@@ -68,7 +68,6 @@ module qckot
   real(8), allocatable, save ::  dmskt (:,:,:)
   real(8), allocatable, save ::  dmskv (:,:,:)
   real(8), allocatable, save ::    buf3(:,:,:)
-  real(8), allocatable, save ::    buf2(:,:)
 #endif
 
   real*8, allocatable, save :: &
@@ -397,19 +396,19 @@ contains
           end if
        end do
     end do
-
+#ifdef OPT_TRIPOLE
+    call shiftf1( dmskyl, nxdim, nydim, nzdim )
+#endif
 #ifndef OPT_IO_COCOMPI
 !---- setting global mask
     allocate(dmskt(1, 1, 1))
     allocate(dmskv(1, 1, 1))
     allocate( buf3(1, 1, 1))
-    allocate( buf2(1, 1))
     if (myrank == iroot) then
-       deallocate(dmskt, dmskv, buf3, buf2)
+       deallocate(dmskt, dmskv, buf3)
        allocate(dmskt(nxg, nyg, nz))
        allocate(dmskv(nxg, nyg, nz))
        allocate(buf3(nxgdim, nygdim, nzdim))
-       allocate(buf2(nx, nz))
     end if
     call gather_3d( buf3, dmsktl )
     if ( myrank == iroot ) then
@@ -657,6 +656,38 @@ contains
                    end do
                 end do
              end if
+
+             if ( cdfmt(iitem)(1:2) == 'NC' ) then
+                if ( nvcord(iitem) == 0 ) then
+                   select case (clas(iitem)(6:6))
+                   case ('T')
+                      dmskl = dmsktl
+                   case ('V')
+                      dmskl = dmskvl
+                   case ('X')
+                      dmskl = dmskxl
+                   case ('Y')
+                      dmskl = dmskyl
+                   end select
+                   if (clas(iitem)(3:5) == 'ICE') then
+                      do k = kzstr(iitem), kzend(iitem)
+                         dmskl(:, k) = dmskl(:, kstr)
+                      end do
+                   end if
+                   do k = kzstr(iitem), kzend(iitem)
+                      do j = 1, ny
+                         do i = 1, nx
+                            ijk = (k - kzstr(iitem)) * nxy + (j - 1) * nx + i
+                            ij = i+istr-1+(j+jstr-2)*nxdim
+                            if ( dmskl(ij,k+kstr-1) == 0.d0 ) then
+                               dbleou(ijk) = dundef
+                            end if
+                         end do
+                      end do
+                   end do
+                end if
+             end if
+
 #ifdef OPT_IO_COCOMPI
              istart=(/irank*nx, jrank*ny, 0/)
              igsize=(/nxg, nyg, kzdim/)
@@ -769,14 +800,6 @@ contains
                 chead(38)=cdfmt(iitem)(1:3)
 
                 if ( ( cdfmt(iitem)(1:3) == 'MR4' ) .or. ( cdfmt(iitem)(1:3) == 'MR8' )) then
-                   !----- buffering fty at the southern most part
-                if ( chead(32)(1:9) == 'OCLATTPVS' ) then
-                   do k = 1, nz
-                      do i = 1, nxg
-                         buf2(i,k) = dbloug(i,1,k)
-                      end do
-                   end do
-                end if
                 if ( nvcord(iitem) == 0 ) then
                    if ( clas(iitem)(1:6) == 'OCLVTT' .or. &
                         clas(iitem)(1:6) == 'OCLVMT' .or. &
@@ -816,13 +839,6 @@ contains
                       end do
                    end if
                 end if
-                if ( chead(32)(1:9) == 'OCLATTPVS' ) then
-                   do k = 1, nz
-                      do i = 1, nxg
-                         dbloug(i,1,k) = buf2(i,k)
-                      end do
-                   end do
-                end if
                 end if
 
                 call gfwrt(chead, dbloug(ixstr(iitem):ixend(iitem),  &
@@ -832,34 +848,6 @@ contains
 #endif
              else ! NetCDF
 #ifdef OPT_IO_NCF
-                if ( nvcord(iitem) == 0 ) then
-                   select case (clas(iitem)(6:6))
-                   case ('T')
-                      dmskl = dmsktl
-                   case ('V')
-                      dmskl = dmskvl
-                   case ('X')
-                      dmskl = dmskxl
-                   case ('Y')
-                      dmskl = dmskyl
-                   end select
-                   if (clas(iitem)(3:5) == 'ICE') then
-                      do k = kzstr(iitem), kzend(iitem)
-                         dmskl(:, k) = dmskl(:, kstr)
-                      end do
-                   end if
-                   do k = kzstr(iitem), kzend(iitem)
-                   do j = 1, ny
-                   do i = 1, nx
-                      ijk = (k - kzstr(iitem)) * nxy + (j - 1) * nx + i
-                      ij = i+istr-1+(j+jstr-2)*nxdim
-                      if ( dmskl(ij,k+kstr-1) == 0.d0 ) then
-                         dbleou(ijk) = dundef
-                      end if
-                   end do
-                   end do
-                   end do
-                end if
                 call write_ncfile(iitem, chead, nx, ny, kzdim, dbleou)
 #else
                 call rewnml(ifpar, jfpar)
