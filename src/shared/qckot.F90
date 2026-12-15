@@ -23,9 +23,7 @@ module qckot
   use zocout
 
   implicit none
-#ifdef OPT_IO_COCOMPI
 #include "mpif.h"
-#endif
 #include "coco.h"
   private
   public chkset, chkstk, chkout, chekin, putsig
@@ -64,11 +62,6 @@ module qckot
   real(8), allocatable, save ::  dmskvl(:,:) 
   real(8), allocatable, save ::  dmskxl(:,:), dmskyl(:,:)
   real(8), allocatable, save ::   dmskl(:,:)
-#ifndef OPT_IO_COCOMPI
-  real(8), allocatable, save ::  dmskt (:,:,:)
-  real(8), allocatable, save ::  dmskv (:,:,:)
-  real(8), allocatable, save ::    buf3(:,:,:)
-#endif
 
   real*8, allocatable, save :: &
    &      c0(:), c1(:), c2(:), c3(:), c4(:), c5(:), c6(:), &
@@ -399,39 +392,6 @@ contains
 #ifdef OPT_TRIPOLE
     call shiftf1( dmskyl, nxdim, nydim, nzdim )
 #endif
-#ifndef OPT_IO_COCOMPI
-!---- setting global mask
-    allocate(dmskt(1, 1, 1))
-    allocate(dmskv(1, 1, 1))
-    allocate( buf3(1, 1, 1))
-    if (myrank == iroot) then
-       deallocate(dmskt, dmskv, buf3)
-       allocate(dmskt(nxg, nyg, nz))
-       allocate(dmskv(nxg, nyg, nz))
-       allocate(buf3(nxgdim, nygdim, nzdim))
-    end if
-    call gather_3d( buf3, dmsktl )
-    if ( myrank == iroot ) then
-       do k = 1, nz
-          do j = 1, nyg
-             do i = 1, nxg
-                dmskt(i, j, k) = buf3(i+igstr-1, j+jgstr-1, k+kstr-1)
-             end do
-          end do
-       end do
-    end if
-    call gather_3d( buf3, dmskvl )
-    if ( myrank == iroot ) then
-       do k = 1, nz
-          do j = 1, nyg
-             do i = 1, nxg
-                dmskv(i, j, k) = buf3(i+igstr-1, j+jgstr-1, k+kstr-1)
-             end do
-          end do
-       end do
-    end if
-    deallocate ( buf3 )
-#endif
     do i = 1, nwork
        wrkout(i) = 0.d0
     end do
@@ -524,8 +484,7 @@ contains
     integer (kind=mpi_offset_kind), save :: disp(nfomax)=0
     integer :: ifile
     integer :: istart(3), igsize(3), isize(3)
-    integer :: nsize
-    integer(8) :: int1, int2, int3, int4, nsize2
+    integer(8) :: nsize
 #endif
 
     character(len=8)  :: hdate
@@ -657,7 +616,7 @@ contains
                 end do
              end if
 
-             if ( cdfmt(iitem)(1:2) == 'NC' ) then
+             if ( (cdfmt(iitem)(1:2) == 'NC') .or. (cdfmt(iitem)(1:2) == 'MR')  ) then
                 if ( nvcord(iitem) == 0 ) then
                    select case (clas(iitem)(6:6))
                    case ('T')
@@ -671,7 +630,7 @@ contains
                    end select
                    if (clas(iitem)(3:5) == 'ICE') then
                       do k = kzstr(iitem), kzend(iitem)
-                         dmskl(:, k) = dmskl(:, kstr)
+                         dmskl(:, k+kstr-1) = dmskl(:, kstr)
                       end do
                    end if
                    do k = kzstr(iitem), kzend(iitem)
@@ -688,165 +647,7 @@ contains
                 end if
              end if
 
-#ifdef OPT_IO_COCOMPI
-             istart=(/irank*nx, jrank*ny, 0/)
-             igsize=(/nxg, nyg, kzdim/)
-             isize =(/nx , ny , kzdim/)
-
-             if ( cdfmt(iitem)(1:2) /= 'NC' ) then
-             if (osingl(iitem)) then
-                int1=nxg
-                int2=nyg
-                int3=kzdim
-                int4=4
-                nsize2=int1*int2*int3*int4
-                nsize=nxg*nyg*kzdim*4
-#if defined(OPT_IO_SEQUENTIAL) || defined(OPT_IO_SEQUENTIAL_H8)
-                chead(38) = 'UR4'
-                call mpi_write_header(chead, nfunit(iitem), disp(iitem))
-#ifdef OPT_IO_SEQUENTIAL
-                call info_seq(nfunit(iitem), disp(iitem), nsize)
-#elif defined(OPT_IO_SEQUENTIAL_H8)
-                call info_seq8(nfunit(iitem), disp(iitem), nsize2)
-#endif
-#endif
-                ! swap endian
-                do k = kzstr(iitem), kzend(iitem)
-                   do j = 1, ny
-                      do i = 1, nx
-                         ijk = (k - kzstr(iitem)) * nxy + (j - 1) * nx + i
-                         snglou(ijk) = dbleou(ijk)
-                         call reverse_real4(snglou(ijk)) 
-                      end do
-                   end do
-                end do
-                
-                call mpi_type_create_subarray( &
-                     & 3, igsize, isize, istart, &
-                     & mpi_order_fortran,        &
-                     &  mpi_real4, ifile, ierr)
-
-                call mpi_type_commit(ifile, ierr)
-
-                call mpi_file_set_view(         &
-                     & nfunit(iitem),disp(iitem), &
-                     & mpi_real4,ifile,"native",  &
-                     & mpi_info_null,ierr)
-
-                call mpi_file_write_all(                 &
-                     & nfunit(iitem), snglou, nx*ny*kzdim, &
-                     & mpi_real4, mpi_status_ignore, ierr)
-                
-                disp(iitem) = disp(iitem) + nsize2
-#ifdef OPT_IO_SEQUENTIAL
-                call info_seq(nfunit(iitem), disp(iitem), nsize)
-#elif defined(OPT_IO_SEQUENTIAL_H8)
-                call info_seq8(nfunit(iitem), disp(iitem), nsize2)
-#endif
-
-             else
-
-                int1=nxg
-                int2=nyg
-                int3=kzdim
-                int4=8
-                nsize2=int1*int2*int3*int4
-                nsize=nxg*nyg*kzdim*8
-#if defined(OPT_IO_SEQUENTIAL) || defined(OPT_IO_SEQUENTIAL_H8)
-                chead(38) = 'UR8'
-                call mpi_write_header(chead, nfunit(iitem), disp(iitem))                    
-#ifdef OPT_IO_SEQUENTIAL
-                call info_seq(nfunit(iitem), disp(iitem), nsize)
-#elif defined(OPT_IO_SEQUENTIAL_H8)
-                call info_seq8(nfunit(iitem), disp(iitem), nsize2)
-#endif
-#endif
-                ! swap endian
-                do k = kzstr(iitem), kzend(iitem)
-                   do j = 1, ny
-                      do i = 1, nx
-                         ijk = (k - kzstr(iitem)) * nxy  + (j - 1) * nx + i
-                         call reverse_real8(dbleou(ijk)) 
-                      end do
-                   end do
-                end do
-
-                call mpi_type_create_subarray( &
-                     & 3, igsize, isize, istart, &
-                     & mpi_order_fortran,        &
-                     & mpi_real8, ifile, ierr)
-                
-                call mpi_type_commit(ifile, ierr)
-
-                call mpi_file_set_view(         &
-                     & nfunit(iitem),disp(iitem), &
-                     & mpi_real8,ifile,"native",  &
-                     & mpi_info_null,ierr)
-
-                call mpi_file_write_all(                 &
-                     & nfunit(iitem), dbleou, nx*ny*kzdim, &
-                     & mpi_real8, mpi_status_ignore, ierr)
-                disp(iitem) = disp(iitem) + nsize2
-#ifdef OPT_IO_SEQUENTIAL
-                call info_seq(nfunit(iitem), disp(iitem), nsize)
-#elif defined(OPT_IO_SEQUENTIAL_H8)
-                call info_seq8(nfunit(iitem), disp(iitem), nsize2)
-#endif
-             end if
-#else
-             if ( cdfmt(iitem)(1:2) /= 'NC' ) then
-             call gather_chk_sig(dbloug, dbleou, nsnzmx)
-             if (myrank == iroot) then
-                chead(38)=cdfmt(iitem)(1:3)
-
-                if ( ( cdfmt(iitem)(1:3) == 'MR4' ) .or. ( cdfmt(iitem)(1:3) == 'MR8' )) then
-                if ( nvcord(iitem) == 0 ) then
-                   if ( clas(iitem)(1:6) == 'OCLVTT' .or. &
-                        clas(iitem)(1:6) == 'OCLVMT' .or. &
-                        clas(iitem)(1:6) == 'OCSFCT'       ) then
-                      do k = kzstr(iitem), kzend(iitem)
-                         do j = jystr(iitem), jyend(iitem)
-                            do i = ixstr(iitem), ixend(iitem)
-                               if ( dmskt(i,j,k) == 0.d0 ) then
-                                  dbloug(i,j,k-kzstr(iitem)+1) = dundef
-                               end if
-                            end do
-                         end do
-                      end do
-                   end if
-                   if ( clas(iitem)(1:6) == 'OCLVTV' .or. &
-                        clas(iitem)(1:6) == 'OCLVMV' .or. &
-                        clas(iitem)(1:6) == 'OCSFCV'       ) then
-                      do k = kzstr(iitem), kzend(iitem)
-                         do j = jystr(iitem), jyend(iitem)
-                            do i = ixstr(iitem), ixend(iitem)
-                               if ( dmskv(i,j,k) == 0.d0 ) then
-                                  dbloug(i,j,k-kzstr(iitem)+1) = dundef
-                               end if
-                            end do
-                         end do
-                      end do
-                   end if
-                   if ( clas(iitem)(1:6) == 'OCICET' ) then
-                      do k = kzstr(iitem), kzend(iitem)
-                         do j = jystr(iitem), jyend(iitem)
-                            do i = ixstr(iitem), ixend(iitem)
-                               if ( dmskt(i,j,1) == 0.d0 ) then
-                                  dbloug(i,j,k-kzstr(iitem)+1) = dundef
-                               end if
-                            end do
-                         end do
-                      end do
-                   end if
-                end if
-                end if
-
-                call gfwrt(chead, dbloug(ixstr(iitem):ixend(iitem),  &
-                     jystr(iitem):jyend(iitem), 1:kzdim),            & 
-                     nfunit(iitem), nsiz, dundef )
-             end if
-#endif
-             else ! NetCDF
+             if ( cdfmt(iitem)(1:2) == 'NC' ) then
 #ifdef OPT_IO_NCF
                 call write_ncfile(iitem, chead, nx, ny, kzdim, dbleou)
 #else
@@ -855,8 +656,84 @@ contains
                 call mpi_finalize(ierr)
                 stop
 #endif
+             else
+                chead(38)=cdfmt(iitem)(1:3)
+#ifdef OPT_IO_COCOMPI
+                if ( chead(38)(1:3) /= merge('UR4', 'UR8', osingl(iitem)) ) then
+                   call rewnml(ifpar, jfpar)
+                   write(jfpar,*) 'Err. output format ', chead(38)(1:3),  &
+                        ' is not supported with MPI-IO. item: ', trim(citem(iitem))
+                   call mpi_finalize(ierr)
+                   stop
+                end if
+                istart=(/irank*nx, jrank*ny, 0/)
+                igsize=(/nxg, nyg, kzdim/)
+                isize =(/nx , ny , kzdim/)
+                nsize=int(nxg,8)*int(nyg,8)*int(kzdim,8)* merge(4_8, 8_8, osingl(iitem))
+
+#if defined(OPT_IO_SEQUENTIAL) || defined(OPT_IO_SEQUENTIAL_H8)
+                call mpi_write_header(chead, nfunit(iitem), disp(iitem))
+#ifdef OPT_IO_SEQUENTIAL
+                call info_seq(nfunit(iitem), disp(iitem), int(nsize,4))
+#elif defined(OPT_IO_SEQUENTIAL_H8)
+                call info_seq8(nfunit(iitem), disp(iitem), nsize)
+#endif
+#endif
+                call mpi_type_create_subarray(                             &
+                     & 3, igsize, isize, istart, mpi_order_fortran,        &
+                     &  merge(mpi_real4, mpi_real8 ,osingl(iitem)), ifile, ierr)
+
+                call mpi_type_commit(ifile, ierr)
+
+                call mpi_file_set_view(                            &
+                     & nfunit(iitem),disp(iitem),                  &
+                     & merge(mpi_real4, mpi_real8 ,osingl(iitem)), &
+                     &  ifile,"native", mpi_info_null, ierr)
+
+                if (osingl(iitem)) then
+                   do k = kzstr(iitem), kzend(iitem)
+                      do j = 1, ny
+                         do i = 1, nx
+                            ijk = (k - kzstr(iitem)) * nxy + (j - 1) * nx + i
+                            snglou(ijk) = dbleou(ijk)
+                            call reverse_real4(snglou(ijk))
+                         end do
+                      end do
+                   end do
+                   call mpi_file_write_all(                   &
+                        & nfunit(iitem), snglou, nx*ny*kzdim, &
+                        & mpi_real4, mpi_status_ignore, ierr)
+                else
+                   do k = kzstr(iitem), kzend(iitem)
+                      do j = 1, ny
+                         do i = 1, nx
+                            ijk = (k - kzstr(iitem)) * nxy  + (j - 1) * nx + i
+                            call reverse_real8(dbleou(ijk)) 
+                         end do
+                      end do
+                   end do
+                   call mpi_file_write_all(                 &
+                        & nfunit(iitem), dbleou, nx*ny*kzdim, &
+                        & mpi_real8, mpi_status_ignore, ierr)
+                end if
+                
+                disp(iitem) = disp(iitem) + nsize
+#ifdef OPT_IO_SEQUENTIAL
+                call info_seq(nfunit(iitem), disp(iitem), int(nsize,4))
+#elif defined(OPT_IO_SEQUENTIAL_H8)
+                call info_seq8(nfunit(iitem), disp(iitem), nsize)
+#endif
+
+#else
+                call gather_chk_sig(dbloug, dbleou, nsnzmx)
+                if (myrank == iroot) then
+                   call gfwrt(chead, dbloug(ixstr(iitem):ixend(iitem),  &
+                        jystr(iitem):jyend(iitem), 1:kzdim),            & 
+                        nfunit(iitem), nsiz, dundef )
+                end if
+#endif
              end if
-    
+             
              if (myrank < ijnode) then
                 do i = 1, nszitm(iitem)
                    wrkout(itopad(iitem) + i - 1) = 0.d0
@@ -1189,9 +1066,7 @@ contains
 #endif
     use bshfi
     implicit none
-#ifndef OPT_IO_COCOMPI
-#include "mpif.h"
-#else
+#ifdef OPT_IO_COCOMPI
     integer :: mpi_fh_t
     integer(kind=mpi_offset_kind) :: disp_t
 #endif
