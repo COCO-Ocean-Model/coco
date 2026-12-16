@@ -1423,13 +1423,15 @@ subroutine bdyflx( &
 
   integer ::     ij,      k,      l,      n
   
-  real(8), save        ::    tbdy(nxydim, nzdim, ntdim) = 0.d0
-  real(8), save        ::    tdmb(nxydim, nzdim, ntdim) = 0.d0
+  real(8), save        ::    tbdy(nxydim, nzdim, ntdim)
+  real(8), save        ::    tdmb(nxydim, nzdim, ntdim)
   logical, save ::  ofirst = .true.
 
   if (ofirst) then
      ofirst = .false.
-     !$acc enter data create(tbdy,tdmb)
+     tbdy(:,:,:)=0.
+     tdmb(:,:,:)=0.
+     !$acc enter data copyin(tbdy,tdmb)
   end if
   
 !  do l = 1, ntdim
@@ -1450,6 +1452,7 @@ subroutine bdyflx( &
   !$acc update device(tbdy,tdmb)
   
   !$acc kernels default(present)
+  tq(:,:,:)=0.d0
 !  do l = 1, ntdim
   do l = 1, 2
      do k = kstr, kend
