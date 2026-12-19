@@ -63,8 +63,7 @@ contains
     use zocfil
     use ufile
     use ucaln
-    use bgs2d
-    use bgs3d
+    use bgs
     use bshft
     use mpiio
     use zocgrd,   only  : hic
@@ -206,8 +205,7 @@ contains
    &        nxg,    nyg,     nz,   nxyg,   nxyzg
     use zocnod,   only  :                          &
    &     myrank,  iroot, mpi_comm_ogcm, ierr
-    use bgs2d
-    use bgs3d
+    use bgs
     use ufile
     use ucaln
     use mpiio

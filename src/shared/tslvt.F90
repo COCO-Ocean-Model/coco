@@ -129,7 +129,7 @@ contains
 #ifdef OPT_IO_COCOMPI
     use mpiio
 #else
-    use bgs2d
+    use bgs
     use zocnod,  only :  iroot,  myrank
 #endif
 
@@ -788,7 +788,7 @@ contains
     use zocmsk
     use zocphy
     use ufile
-    use bgs2d
+    use bgs
 
     implicit none
 

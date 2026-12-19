@@ -53,8 +53,7 @@ contains
 #ifdef OPT_IO_COCOMPI
  use mpiio
 #else
- use bgs2d
- use bgs3d
+ use bgs
 #endif
 
 #ifdef OPT_OFFLINE 

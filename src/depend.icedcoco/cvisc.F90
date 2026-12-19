@@ -63,7 +63,7 @@ contains
 #ifdef OPT_IO_COCOMPI
     use mpiio
 #else
-    use bgs2d
+    use bgs
 #endif
     use bshft
  
@@ -547,7 +547,7 @@ contains
 #ifdef OPT_IO_COCOMPI
     use mpiio
 #else
-    use bgs2d
+    use bgs
 #endif
     use bshft
 

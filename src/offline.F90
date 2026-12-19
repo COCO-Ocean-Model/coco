@@ -162,8 +162,6 @@ subroutine parset
     &  jrank,    jup,  jdown, &
     &  igrank, mpi_comm_ogcm
 
-  use bgs2d
-  use bgs3d
   use ufile
 
   implicit none
@@ -306,11 +304,6 @@ subroutine parset
      jdown = mpi_proc_null
   end if
 
-  call gs2dst
-#ifndef OPT_IO_COCOMPI
-  call gs3dst
-#endif
-!!call gsidst
   return
 
 end subroutine parset

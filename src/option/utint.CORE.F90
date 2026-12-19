@@ -35,7 +35,7 @@ contains
     use zocfil,  only  :    ncf
     use zocnod,  only  :  iroot,  myrank, mpi_comm_ogcm
     use ufile
-    use bgs2d
+    use bgs
     use ucaln
 
     implicit none
@@ -357,7 +357,7 @@ contains
     use zocfil,  only  :    ncf
     use zocnod,  only  :  iroot,  myrank, mpi_comm_ogcm
     use ufile
-    use bgs3d
+    use bgs
     use ucaln
 
     implicit none

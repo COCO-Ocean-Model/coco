@@ -99,7 +99,6 @@ contains
          & nbot
 #ifndef OPT_IO_COCOMPI
     use zocout, only : dbleou, dbloug, sngoug, wrkout
-    use bgs3d
 #endif
     use bshft
     use ufile
@@ -142,9 +141,6 @@ contains
     nsig(1:nncmax) = 0
     call csgset
     nsnzmx = maxval(nsig)
-#ifndef OPT_IO_COCOMPI
-    call gs3dst_sig( nsnzmx )
-#endif
     nworks = max(cnwrks*maxval(nsig(1:nncmax))*nxydim, 1)
     allocate(owrksg(nworks))
 
@@ -460,7 +456,7 @@ contains
          &  istr, jstr, myrank, ijnode, iroot, ierr,&
          &  nic, nz, kstr
     use zocout, only : dbleou, dbloug, sngoug, wrkout
-    use bgs3d
+    use bgs
 #endif
     use zocfil, only : nfomax
     use zocgrd, only : tt, nt
@@ -1892,7 +1888,7 @@ contains
 
 #ifdef OPT_EXMASK
       use zocdim, only : nxyg, igstr, jgstr, nxgdim, igend, jgend, nxygdm
-      use bgs2d
+      use bgs
 #endif
       use zocgrd, only : &
 #ifdef OPT_EXMASK

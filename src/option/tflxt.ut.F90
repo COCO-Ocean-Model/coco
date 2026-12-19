@@ -73,7 +73,7 @@ subroutine flxtrc(  &
 #ifdef OPT_IO_COCOMPI
   use mpiio
 #else
-  use bgs3d
+  use bgs
 #endif
   use qckot
   use bshft

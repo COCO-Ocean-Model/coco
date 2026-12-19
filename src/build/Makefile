@@ -6,8 +6,7 @@ DIRETC = ../etc
 SRCS_SHARED = \
 	atmct.F90 \
 	bchmk.F90 \
-	bgs2d.F90 \
-	bgs3d.F90 \
+	bgs.F90 \
 	brdge.F90 \
 	bshfi.F90 \
 	bshft.F90 \
@@ -29,7 +28,6 @@ SRCS_icedcoco = \
 	aocea.F90 \
 	aprdc.F90 \
 	bfrch.F90 \
-	bgsid.F90 \
 	binst.F90 \
 	brstt.F90 \
 	cadvc.F90 \

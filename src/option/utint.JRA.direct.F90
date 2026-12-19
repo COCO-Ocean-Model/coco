@@ -42,7 +42,7 @@ contains
 #ifdef OPT_IO_COCOMPI
     use mpiio
 #else
-    use bgs2d
+    use bgs
 #endif
 
     implicit none
@@ -910,7 +910,7 @@ end subroutine tmintp_direct
     use zocfil,  only  :    ncf
     use zocnod,  only  :  iroot,  myrank
     use ufile
-    use bgs2d
+    use bgs
     use ucaln
 
     implicit none
@@ -1236,7 +1236,7 @@ end subroutine tmintp_direct
     use zocfil,  only  :    ncf
     use zocnod,  only  :  iroot,  myrank, mpi_comm_ogcm
     use ufile
-    use bgs3d
+    use bgs
     use ucaln
 
     implicit none
